@@ -1,0 +1,11 @@
+bin/
+obj/
+tests/
+*.user
+.vs/
+
+# 個人の環境設定 (YMM4 の場所など)。雛形は LocalSettings.props.example
+LocalSettings.props
+
+# 配布パッケージ
+publish/

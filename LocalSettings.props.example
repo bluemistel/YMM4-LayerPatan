@@ -1,0 +1,10 @@
+<!--
+  LocalSettings.props の雛形。
+  このファイルを LocalSettings.props という名前でコピーし、YMM4 のフォルダ (YukkuriMovieMaker.exe のある場所) を書く。
+  LocalSettings.props は git 管理外なので、個人の環境のパスはリポジトリに入らない。
+-->
+<Project>
+  <PropertyGroup>
+    <YMM4Dir Condition="'$(YMM4Dir)' == ''">C:\path\to\YukkuriMovieMaker_v4</YMM4Dir>
+  </PropertyGroup>
+</Project>

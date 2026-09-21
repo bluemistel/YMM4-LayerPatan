@@ -1,0 +1,87 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    YMM4 本体の場所 (YukkuriMovieMaker.exe のあるフォルダ) は次のどれかで指定する。
+      1. ビルド時に -p:YMM4Dir="C:\...\YukkuriMovieMaker_v4"
+      2. 環境変数 YMM4Dir
+      3. リポジトリ直下の LocalSettings.props (git 管理外。LocalSettings.props.example を参照)
+  -->
+  <Import Project="..\..\LocalSettings.props" Condition="Exists('..\..\LocalSettings.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>LayerPatan</RootNamespace>
+    <AssemblyName>LayerPatan</AssemblyName>
+    <Version>0.1.0</Version>
+    <!-- YMM4 の更新確認は InformationalVersion を読むので、"0.1.0+<commit>" にならないようにする -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Authors>bluemistel</Authors>
+    <Product>LayerPatan</Product>
+    <Description>YMM4 のタイムライン上でレイヤーをドローツールのようなフォルダにまとめ、折り畳めるようにするプラグイン。</Description>
+    <Copyright>Copyright (c) 2026 bluemistel</Copyright>
+    <NeutralLanguage>ja-JP</NeutralLanguage>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- ビルド後に YMM4 の user\plugin\LayerPatan へコピーする (false で無効) -->
+    <DeployToYMM4 Condition="'$(DeployToYMM4)' == ''">true</DeployToYMM4>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="YukkuriMovieMaker">
+      <HintPath>$(YMM4Dir)\YukkuriMovieMaker.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="YukkuriMovieMaker.Plugin">
+      <HintPath>$(YMM4Dir)\YukkuriMovieMaker.Plugin.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- YMM4 のタイムラインの行配置を差し替えるため (畳んだフォルダを1行に詰める) -->
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="LayerPatan.IntegrationCheck" />
+  </ItemGroup>
+
+  <Target Name="CheckYMM4Dir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(YMM4Dir)' == ''"
+           Text="YMM4 の場所が指定されていません。-p:YMM4Dir=&quot;YMM4のフォルダ&quot; を付けるか、環境変数 YMM4Dir、またはリポジトリ直下の LocalSettings.props で指定してください。" />
+    <Error Condition="'$(YMM4Dir)' != '' And !Exists('$(YMM4Dir)\YukkuriMovieMaker.dll')"
+           Text="$(YMM4Dir) に YukkuriMovieMaker.dll が見つかりません。YMM4Dir には YukkuriMovieMaker.exe のあるフォルダを指定してください。" />
+  </Target>
+
+  <Target Name="DeployToYMM4" AfterTargets="Build" Condition="'$(DeployToYMM4)' == 'true' And Exists('$(YMM4Dir)\user\plugin')">
+    <MakeDir Directories="$(YMM4Dir)\user\plugin\LayerPatan" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb;$(TargetDir)0Harmony.dll" DestinationFolder="$(YMM4Dir)\user\plugin\LayerPatan" ContinueOnError="true" />
+  </Target>
+
+  <!--
+    配布用 .ymme パッケージの生成
+    使い方: dotnet build src/LayerPatan -c Release -p:PackYmme=true
+    出力:   publish\LayerPatan.v.<Version>.ymme (中に LayerPatan\ フォルダ)
+  -->
+  <Target Name="MakeYmme" AfterTargets="Build" Condition="'$(PackYmme)' == 'true'">
+    <PropertyGroup>
+      <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</RepoRoot>
+      <YmmeStageRoot>$(OutputPath)ymme</YmmeStageRoot>
+      <YmmeStage>$(YmmeStageRoot)\$(AssemblyName)</YmmeStage>
+      <YmmeOut>$(RepoRoot)\publish\$(AssemblyName).v.$(Version).ymme</YmmeOut>
+    </PropertyGroup>
+    <RemoveDir Directories="$(YmmeStageRoot)" />
+    <MakeDir Directories="$(YmmeStage)" />
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)0Harmony.dll" DestinationFolder="$(YmmeStage)" />
+    <Copy SourceFiles="$(RepoRoot)\README.md;$(RepoRoot)\LICENSE;$(RepoRoot)\THIRD-PARTY-NOTICES.txt" DestinationFolder="$(YmmeStage)" />
+    <MakeDir Directories="$(RepoRoot)\publish" />
+    <Delete Files="$(YmmeOut)" />
+    <ZipDirectory SourceDirectory="$(YmmeStageRoot)" DestinationFile="$(YmmeOut)" Overwrite="true" />
+    <Message Text="ymme package created: $(YmmeOut)" Importance="high" />
+  </Target>
+
+</Project>
