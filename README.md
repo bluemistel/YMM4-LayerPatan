@@ -34,7 +34,8 @@ YMM4（ゆっくりMovieMaker4）の **タイムライン上で**、レイヤー
 3. YMM4 を再起動
 
 > 手動で配置する場合は、`LayerPatan` フォルダごと `（YMM4フォルダ）\user\plugin\` 以下に置いてください。
-> `LayerPatan.dll` と `0Harmony.dll` の両方が必要です。
+> `LayerPatan.dll` と `LayerPatan.0Harmony.dll` の両方が必要です。
+> v0.1.0 から手動で更新する場合は、古い `0Harmony.dll` を削除してください。
 
 ---
 
@@ -143,8 +144,13 @@ dotnet build src/LayerPatan -c Release -p:YMM4Dir="C:\path\to\YukkuriMovieMaker_
 - `net11.0-windows` でビルドした DLL は **.NET 10 版の YMM4 では読み込めません**。両方の YMM4 で動く DLL を配布する場合は、.NET 10 版の YMM4 を `YMM4Dir` に指定してビルドしてください（Harmony 3.x は `net10.0` ビルドのままでも .NET 11 上で動きます）
 - 自動判定を使わない場合は `-p:YMM4DotNetMajor=10` のように指定できます
 
+### 同梱する Harmony の名前について
+
+配置（`DeployToYMM4`）と `.ymme` には、Harmony のアセンブリ名を `LayerPatan.0Harmony` に変えたものを入れています（`build/HarmonyRenamer` がビルド時に変換します）。
+YMM4 は全プラグインを1つの読み込みコンテキストに読むため、他のプラグインが別バージョンの `0Harmony.dll` を同梱していると、先に読まれた方しか使えず LayerPatan のパッチが全て失敗するためです。
+
 ## ライセンス
 
 [MIT License](LICENSE)
 
-同梱している Harmony（`0Harmony.dll`）も MIT License です。詳細は [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を参照してください。
+同梱している Harmony（`LayerPatan.0Harmony.dll`）も MIT License です。詳細は [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) を参照してください。

@@ -2,7 +2,7 @@ LayerPatan には以下のサードパーティ製ソフトウェアが含まれ
 This package includes the following third-party software.
 
 ------------------------------------------------------------
-Harmony (0Harmony.dll) 3.0.0-rc.8
+Harmony 3.0.0-rc.8 (LayerPatan.0Harmony.dll として同梱。アセンブリ名のみ変更)
 https://github.com/pardeike/Harmony
 ------------------------------------------------------------
 

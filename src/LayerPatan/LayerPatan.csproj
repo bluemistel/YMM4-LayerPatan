@@ -42,6 +42,8 @@
     <NeutralLanguage>ja-JP</NeutralLanguage>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- 配布する Harmony のアセンブリ名 (他のプラグインの 0Harmony と衝突しないように変える。RenameHarmony を参照) -->
+    <HarmonyAssemblyName>LayerPatan.0Harmony</HarmonyAssemblyName>
     <!-- ビルド後に YMM4 の user\plugin\LayerPatan へコピーする (false で無効) -->
     <DeployToYMM4 Condition="'$(DeployToYMM4)' == ''">true</DeployToYMM4>
   </PropertyGroup>
@@ -79,9 +81,29 @@
              Text="$(TargetFramework) でビルドした LayerPatan.dll は .NET 10 版の YMM4 では読み込めません。両方で動かす DLL を配布する場合は .NET 10 版の YMM4 を YMM4Dir に指定するか -p:YMM4DotNetMajor=10 を付けてください (その場合 .NET 10 版の YMM4 の DLL が必要です)。" />
   </Target>
 
-  <Target Name="DeployToYMM4" AfterTargets="Build" Condition="'$(DeployToYMM4)' == 'true' And Exists('$(YMM4Dir)\user\plugin')">
-    <MakeDir Directories="$(YMM4Dir)\user\plugin\LayerPatan" />
-    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb;$(TargetDir)0Harmony.dll" DestinationFolder="$(YMM4Dir)\user\plugin\LayerPatan" ContinueOnError="true" />
+  <!--
+    Harmony のアセンブリ名を LayerPatan 専用 (LayerPatan.0Harmony) に変えたものを $(OutputPath)plugin\ に作る。
+    YMM4 は全プラグインを1つの読み込みコンテキストに読むので、他のプラグイン (例: CameraPath) が別バージョンの
+    0Harmony を同梱していると、先に読まれた方しか使えず LayerPatan のパッチが全て失敗する。名前を変えて衝突を避ける。
+    配置 (DeployToYMM4) と配布 (.ymme) はこちらを使う。
+  -->
+  <Target Name="RenameHarmony" AfterTargets="Build" Condition="'$(DeployToYMM4)' == 'true' Or '$(PackYmme)' == 'true'">
+    <PropertyGroup>
+      <PluginOutDir>$([System.IO.Path]::GetFullPath('$(OutputPath)plugin'))</PluginOutDir>
+      <HarmonyRenamerProject>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\build\HarmonyRenamer\HarmonyRenamer.csproj'))</HarmonyRenamerProject>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PluginOutDir)" />
+    <Exec Command="dotnet run --project &quot;$(HarmonyRenamerProject)&quot; -c Release -- &quot;$(TargetDir.TrimEnd('\'))&quot; &quot;$(PluginOutDir)&quot; $(AssemblyName) $(HarmonyAssemblyName)" />
+  </Target>
+
+  <Target Name="DeployToYMM4" AfterTargets="RenameHarmony" Condition="'$(DeployToYMM4)' == 'true' And Exists('$(YMM4Dir)\user\plugin')">
+    <PropertyGroup>
+      <PluginDeployDir>$(YMM4Dir)\user\plugin\LayerPatan</PluginDeployDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(PluginDeployDir)" />
+    <!-- v0.1.0 までの 0Harmony.dll が残っていると YMM4 がそれも読み込むので消す -->
+    <Delete Files="$(PluginDeployDir)\0Harmony.dll" ContinueOnError="true" />
+    <Copy SourceFiles="$(OutputPath)plugin\$(TargetName).dll;$(OutputPath)plugin\$(TargetName).pdb;$(OutputPath)plugin\$(HarmonyAssemblyName).dll" DestinationFolder="$(PluginDeployDir)" ContinueOnError="true" />
   </Target>
 
   <!--
@@ -89,7 +111,7 @@
     使い方: dotnet build src/LayerPatan -c Release -p:PackYmme=true
     出力:   publish\LayerPatan.v.<Version>.ymme (中に LayerPatan\ フォルダ)
   -->
-  <Target Name="MakeYmme" AfterTargets="Build" Condition="'$(PackYmme)' == 'true'">
+  <Target Name="MakeYmme" AfterTargets="RenameHarmony" Condition="'$(PackYmme)' == 'true'">
     <PropertyGroup>
       <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</RepoRoot>
       <YmmeStageRoot>$(OutputPath)ymme</YmmeStageRoot>
@@ -98,7 +120,7 @@
     </PropertyGroup>
     <RemoveDir Directories="$(YmmeStageRoot)" />
     <MakeDir Directories="$(YmmeStage)" />
-    <Copy SourceFiles="$(TargetPath);$(TargetDir)0Harmony.dll" DestinationFolder="$(YmmeStage)" />
+    <Copy SourceFiles="$(OutputPath)plugin\$(TargetName).dll;$(OutputPath)plugin\$(HarmonyAssemblyName).dll" DestinationFolder="$(YmmeStage)" />
     <Copy SourceFiles="$(RepoRoot)\README.md;$(RepoRoot)\LICENSE;$(RepoRoot)\THIRD-PARTY-NOTICES.txt" DestinationFolder="$(YmmeStage)" />
     <MakeDir Directories="$(RepoRoot)\publish" />
     <Delete Files="$(YmmeOut)" />
