@@ -8,15 +8,31 @@
   -->
   <Import Project="..\..\LocalSettings.props" Condition="Exists('..\..\LocalSettings.props')" />
 
+  <!--
+    ターゲットフレームワークは、参照する YMM4 本体の .NET に合わせる。
+    .NET 11 版の YMM4 の DLL を net10 のまま参照すると CS1705 (System.Runtime 11.0 > 10.0) でビルドできないため、
+    YukkuriMovieMaker.runtimeconfig.json から Microsoft.NETCore.App のメジャーバージョンを読む。
+    読めないときは 10。-p:YMM4DotNetMajor=10 のように明示もできる。
+
+    注意: net11 でビルドした DLL は .NET 10 版の YMM4 では読み込めない。
+    .NET 10 版・.NET 11 版の両方で動く DLL を作るときは、.NET 10 版の YMM4 を YMM4Dir に指定してビルドする
+    (Harmony 3.x は net10 ビルドのままでも .NET 11 上でパッチを当てられる)。
+  -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <_YMM4RuntimeConfig>$(YMM4Dir)\YukkuriMovieMaker.runtimeconfig.json</_YMM4RuntimeConfig>
+    <YMM4DotNetMajor Condition="'$(YMM4DotNetMajor)' == '' And '$(YMM4Dir)' != '' And Exists('$(_YMM4RuntimeConfig)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_YMM4RuntimeConfig)')), '(?&lt;="Microsoft\.NETCore\.App"[^}]*?"version"\s*:\s*")\d+(?=\.)').Value)</YMM4DotNetMajor>
+    <YMM4DotNetMajor Condition="'$(YMM4DotNetMajor)' == ''">10</YMM4DotNetMajor>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net$(YMM4DotNetMajor).0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <RootNamespace>LayerPatan</RootNamespace>
     <AssemblyName>LayerPatan</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- YMM4 の更新確認は InformationalVersion を読むので、"0.1.0+<commit>" にならないようにする -->
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Authors>bluemistel</Authors>
@@ -26,6 +42,8 @@
     <NeutralLanguage>ja-JP</NeutralLanguage>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- 配布する Harmony のアセンブリ名 (他のプラグインの 0Harmony と衝突しないように変える。RenameHarmony を参照) -->
+    <HarmonyAssemblyName>LayerPatan.0Harmony</HarmonyAssemblyName>
     <!-- ビルド後に YMM4 の user\plugin\LayerPatan へコピーする (false で無効) -->
     <DeployToYMM4 Condition="'$(DeployToYMM4)' == ''">true</DeployToYMM4>
   </PropertyGroup>
@@ -42,8 +60,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- YMM4 のタイムラインの行配置を差し替えるため (畳んだフォルダを1行に詰める) -->
-    <PackageReference Include="Lib.Harmony" Version="2.4.2" />
+    <!-- YMM4 のタイムラインの行配置を差し替えるため (畳んだフォルダを1行に詰める)
+         2.4.x は同梱の MonoMod.Core が CoreCLR 10 までしか対応しておらず、.NET 11 版の YMM4 では
+         「CoreCLR version 11.0.0 is not supported」でパッチが全て失敗する。3.0.0-rc.8 で Core110Runtime が入った。
+         正式版の 3.0.0 が出たら差し替える。 -->
+    <PackageReference Include="Lib.Harmony" Version="3.0.0-rc.8" />
   </ItemGroup>
 
   <ItemGroup>
@@ -55,11 +76,34 @@
            Text="YMM4 の場所が指定されていません。-p:YMM4Dir=&quot;YMM4のフォルダ&quot; を付けるか、環境変数 YMM4Dir、またはリポジトリ直下の LocalSettings.props で指定してください。" />
     <Error Condition="'$(YMM4Dir)' != '' And !Exists('$(YMM4Dir)\YukkuriMovieMaker.dll')"
            Text="$(YMM4Dir) に YukkuriMovieMaker.dll が見つかりません。YMM4Dir には YukkuriMovieMaker.exe のあるフォルダを指定してください。" />
+    <Message Importance="high" Text="LayerPatan: YMM4 (.NET $(YMM4DotNetMajor)) に合わせて $(TargetFramework) でビルドします。" />
+    <Warning Condition="'$(YMM4DotNetMajor)' != '10'"
+             Text="$(TargetFramework) でビルドした LayerPatan.dll は .NET 10 版の YMM4 では読み込めません。両方で動かす DLL を配布する場合は .NET 10 版の YMM4 を YMM4Dir に指定するか -p:YMM4DotNetMajor=10 を付けてください (その場合 .NET 10 版の YMM4 の DLL が必要です)。" />
   </Target>
 
-  <Target Name="DeployToYMM4" AfterTargets="Build" Condition="'$(DeployToYMM4)' == 'true' And Exists('$(YMM4Dir)\user\plugin')">
-    <MakeDir Directories="$(YMM4Dir)\user\plugin\LayerPatan" />
-    <Copy SourceFiles="$(TargetPath);$(TargetDir)$(TargetName).pdb;$(TargetDir)0Harmony.dll" DestinationFolder="$(YMM4Dir)\user\plugin\LayerPatan" ContinueOnError="true" />
+  <!--
+    Harmony のアセンブリ名を LayerPatan 専用 (LayerPatan.0Harmony) に変えたものを $(OutputPath)plugin\ に作る。
+    YMM4 は全プラグインを1つの読み込みコンテキストに読むので、他のプラグイン (例: CameraPath) が別バージョンの
+    0Harmony を同梱していると、先に読まれた方しか使えず LayerPatan のパッチが全て失敗する。名前を変えて衝突を避ける。
+    配置 (DeployToYMM4) と配布 (.ymme) はこちらを使う。
+  -->
+  <Target Name="RenameHarmony" AfterTargets="Build" Condition="'$(DeployToYMM4)' == 'true' Or '$(PackYmme)' == 'true'">
+    <PropertyGroup>
+      <PluginOutDir>$([System.IO.Path]::GetFullPath('$(OutputPath)plugin'))</PluginOutDir>
+      <HarmonyRenamerProject>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\build\HarmonyRenamer\HarmonyRenamer.csproj'))</HarmonyRenamerProject>
+    </PropertyGroup>
+    <RemoveDir Directories="$(PluginOutDir)" />
+    <Exec Command="dotnet run --project &quot;$(HarmonyRenamerProject)&quot; -c Release -- &quot;$(TargetDir.TrimEnd('\'))&quot; &quot;$(PluginOutDir)&quot; $(AssemblyName) $(HarmonyAssemblyName)" />
+  </Target>
+
+  <Target Name="DeployToYMM4" AfterTargets="RenameHarmony" Condition="'$(DeployToYMM4)' == 'true' And Exists('$(YMM4Dir)\user\plugin')">
+    <PropertyGroup>
+      <PluginDeployDir>$(YMM4Dir)\user\plugin\LayerPatan</PluginDeployDir>
+    </PropertyGroup>
+    <MakeDir Directories="$(PluginDeployDir)" />
+    <!-- v0.1.0 までの 0Harmony.dll が残っていると YMM4 がそれも読み込むので消す -->
+    <Delete Files="$(PluginDeployDir)\0Harmony.dll" ContinueOnError="true" />
+    <Copy SourceFiles="$(OutputPath)plugin\$(TargetName).dll;$(OutputPath)plugin\$(TargetName).pdb;$(OutputPath)plugin\$(HarmonyAssemblyName).dll" DestinationFolder="$(PluginDeployDir)" ContinueOnError="true" />
   </Target>
 
   <!--
@@ -67,7 +111,7 @@
     使い方: dotnet build src/LayerPatan -c Release -p:PackYmme=true
     出力:   publish\LayerPatan.v.<Version>.ymme (中に LayerPatan\ フォルダ)
   -->
-  <Target Name="MakeYmme" AfterTargets="Build" Condition="'$(PackYmme)' == 'true'">
+  <Target Name="MakeYmme" AfterTargets="RenameHarmony" Condition="'$(PackYmme)' == 'true'">
     <PropertyGroup>
       <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</RepoRoot>
       <YmmeStageRoot>$(OutputPath)ymme</YmmeStageRoot>
@@ -76,7 +120,7 @@
     </PropertyGroup>
     <RemoveDir Directories="$(YmmeStageRoot)" />
     <MakeDir Directories="$(YmmeStage)" />
-    <Copy SourceFiles="$(TargetPath);$(TargetDir)0Harmony.dll" DestinationFolder="$(YmmeStage)" />
+    <Copy SourceFiles="$(OutputPath)plugin\$(TargetName).dll;$(OutputPath)plugin\$(HarmonyAssemblyName).dll" DestinationFolder="$(YmmeStage)" />
     <Copy SourceFiles="$(RepoRoot)\README.md;$(RepoRoot)\LICENSE;$(RepoRoot)\THIRD-PARTY-NOTICES.txt" DestinationFolder="$(YmmeStage)" />
     <MakeDir Directories="$(RepoRoot)\publish" />
     <Delete Files="$(YmmeOut)" />
