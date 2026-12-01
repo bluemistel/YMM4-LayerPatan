@@ -23,7 +23,8 @@ YMM4（ゆっくりMovieMaker4）の **タイムライン上で**、レイヤー
 ## 動作環境
 
 - ゆっくりMovieMaker4（**v4.55.1.1 / v4.56.1 で動作確認**。それ以外のバージョンは未確認です）
-- .NET 10 ランタイム（YMM4 本体に準拠）
+- .NET 10 / .NET 11 ランタイム（YMM4 本体に準拠）
+  - **.NET 11 版の YMM4 では LayerPatan v0.1.1 以降が必要です**。v0.1.0 は同梱の Harmony が .NET 11 に対応しておらず、折り畳みが自動で無効になります
 - Windows / x64
 
 ## インストール
@@ -132,6 +133,15 @@ dotnet build src/LayerPatan -c Release -p:YMM4Dir="C:\path\to\YukkuriMovieMaker_
 
 - ビルド後、DLL は `（YMM4Dir）\user\plugin\LayerPatan` にコピーされます（`-p:DeployToYMM4=false` で無効）
 - 配布用の `.ymme` は `-p:PackYmme=true` を付けると `publish\LayerPatan.v.<Version>.ymme` に出力されます
+
+### ターゲットフレームワークについて
+
+ターゲットフレームワークは、`YMM4Dir` の `YukkuriMovieMaker.runtimeconfig.json` を読んで YMM4 本体の .NET に自動で合わせます（.NET 10 版なら `net10.0-windows`、.NET 11 版なら `net11.0-windows`）。
+
+- .NET 11 版の YMM4 の DLL を `net10.0` のまま参照すると、`CS1705`（System.Runtime 11.0 が参照中の 10.0 より新しい）でビルドできないためです
+- `net11.0-windows` でビルドするには .NET 11 SDK が必要です
+- `net11.0-windows` でビルドした DLL は **.NET 10 版の YMM4 では読み込めません**。両方の YMM4 で動く DLL を配布する場合は、.NET 10 版の YMM4 を `YMM4Dir` に指定してビルドしてください（Harmony 3.x は `net10.0` ビルドのままでも .NET 11 上で動きます）
+- 自動判定を使わない場合は `-p:YMM4DotNetMajor=10` のように指定できます
 
 ## ライセンス
 
